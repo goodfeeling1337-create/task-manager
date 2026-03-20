@@ -25,7 +25,8 @@ func main() {
 
 	fmt.Println("Приложение успешно загружно по порту: " + cfg.AppPort)
 
-	handler.CheckServer()
+	handler.InitRoutes()
+
 	err = server.StartServer(cfg.AppPort)
 	if err != nil {
 		fmt.Println(err)

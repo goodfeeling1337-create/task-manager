@@ -4,6 +4,12 @@ import (
 	"net/http"
 )
 
-func CheckServer() {
-	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("OK")) })
+func InitRoutes() {
+
+	http.HandleFunc("/health", HealthCheck)
+
+}
+
+func HealthCheck(w http.ResponseWriter, r *http.Request) {
+	w.Write([]byte("OK"))
 }
