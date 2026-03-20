@@ -1,8 +1,13 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 )
+
+type CodeAnswer struct {
+	Status string `json:"status"`
+}
 
 func InitRoutes() {
 
@@ -11,5 +16,22 @@ func InitRoutes() {
 }
 
 func HealthCheck(w http.ResponseWriter, r *http.Request) {
-	w.Write([]byte("OK"))
+	var code CodeAnswer
+	code.Status = "ok"
+
+	if r.Method != "GET" {
+		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		return
+	}
+
+	jsonData, err := json.Marshal(code)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(jsonData)
+
 }
