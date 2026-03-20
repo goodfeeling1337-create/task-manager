@@ -26,14 +26,14 @@ func main() {
 	}
 	fmt.Println("Приложение успешно загружно по порту: " + cfg.AppPort)
 
-	handler.InitRoutes()
-
 	db, err := storage.ConnectToDB(cfg)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	fmt.Println("БД успешно загружена: ", db)
+	h := handler.NewHandler(db)
+	h.InitRoutes()
 	defer db.Close(context.Background())
 
 	err = server.StartServer(cfg.AppPort)
