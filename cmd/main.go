@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"task-manager/internal/config"
+	storage "task-manager/internal/database"
 	"task-manager/internal/handler"
 	"task-manager/internal/server"
 
@@ -22,10 +24,17 @@ func main() {
 		fmt.Println(err)
 		return
 	}
-
 	fmt.Println("Приложение успешно загружно по порту: " + cfg.AppPort)
 
 	handler.InitRoutes()
+
+	db, err := storage.ConnectToDB(cfg)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println("БД успешно загружена: ", db)
+	defer db.Close(context.Background())
 
 	err = server.StartServer(cfg.AppPort)
 	if err != nil {
