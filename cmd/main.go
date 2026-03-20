@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log"
 	"task-manager/internal/config"
+	"task-manager/internal/handler"
+	"task-manager/internal/server"
 
 	"github.com/joho/godotenv"
 )
@@ -22,5 +24,12 @@ func main() {
 	}
 
 	fmt.Println("Приложение успешно загружно по порту: " + cfg.AppPort)
+
+	handler.CheckServer()
+	err = server.StartServer(cfg.AppPort)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
 
 }
