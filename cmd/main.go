@@ -33,7 +33,7 @@ func main() {
 	}
 	fmt.Println("БД успешно загружена: ", db)
 
-	h := handler.NewHandler(db)
+	h := handler.NewHandler(db, cfg.JWTSecret)
 	h.InitRoutes()
 	defer db.Close(context.Background())
 

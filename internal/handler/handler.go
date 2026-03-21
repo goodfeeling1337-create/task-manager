@@ -14,23 +14,25 @@ type StatusResponse struct {
 	Status string `json:"status"`
 }
 
-type SignUpUser struct {
+type AuthRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
 
-type SignInUser struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+type SignInResponse struct {
+	Token  string `json:"token"`
+	Status string `json:"status"`
 }
 
 type Handler struct {
-	db *pgx.Conn
+	db        *pgx.Conn
+	jwtSecret string
 }
 
-func NewHandler(db *pgx.Conn) *Handler {
+func NewHandler(db *pgx.Conn, jwtSecret string) *Handler {
 	return &Handler{
-		db: db,
+		db:        db,
+		jwtSecret: jwtSecret,
 	}
 }
 
@@ -42,15 +44,15 @@ func (h *Handler) InitRoutes() {
 }
 
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
-	var code StatusResponse
-	code.Status = "ok"
+	var response StatusResponse
+	response.Status = "ok"
 
 	if r.Method != "GET" {
 		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
 		return
 	}
 
-	jsonData, err := json.Marshal(code)
+	jsonData, err := json.Marshal(response)
 	if err != nil {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -63,9 +65,9 @@ func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
-	var user SignUpUser
-	var responseStatus StatusResponse
-	responseStatus.Status = "user created"
+	var user AuthRequest
+	var response StatusResponse
+	response.Status = "user created"
 
 	if r.Method != "POST" {
 		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
@@ -96,10 +98,10 @@ func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 
 	err = repository.CreateUser(h.db, newUser)
 	if err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
-	jsonData, err := json.Marshal(responseStatus)
+	jsonData, err := json.Marshal(response)
 	if err != nil {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -112,9 +114,9 @@ func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SignIn(w http.ResponseWriter, r *http.Request) {
-	var user SignInUser
-	var responseStatus StatusResponse
-	responseStatus.Status = "login successful"
+	var user AuthRequest
+	var response SignInResponse
+	response.Status = "login successful"
 
 	if r.Method != "POST" {
 		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
@@ -143,7 +145,13 @@ func (h *Handler) SignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jsonData, err := json.Marshal(responseStatus)
+	response.Token, err = auth.GenerateToken(dbUser.ID, h.jwtSecret)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	jsonData, err := json.Marshal(response)
 	if err != nil {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
