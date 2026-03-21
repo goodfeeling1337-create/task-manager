@@ -32,6 +32,7 @@ func main() {
 		return
 	}
 	fmt.Println("БД успешно загружена: ", db)
+
 	h := handler.NewHandler(db)
 	h.InitRoutes()
 	defer db.Close(context.Background())

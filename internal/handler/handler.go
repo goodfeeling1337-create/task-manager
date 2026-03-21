@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"task-manager/internal/auth"
 	"task-manager/internal/model"
 	"task-manager/internal/repository"
 
@@ -75,10 +76,18 @@ func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
+
+	hashedPassword, err := auth.HashPassword(user.Password)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
 	newUser := model.User{
 		Email:        user.Email,
-		PasswordHash: user.Password,
+		PasswordHash: hashedPassword,
 	}
+
 	err = repository.CreateUser(h.db, newUser)
 	if err != nil {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
