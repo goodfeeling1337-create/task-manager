@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"task-manager/internal/auth"
 	"task-manager/internal/model"
 	"task-manager/internal/repository"
@@ -40,6 +42,7 @@ func (h *Handler) InitRoutes() {
 	http.HandleFunc("/health", h.HealthCheck)
 	http.HandleFunc("/sign-up", h.SignUp)
 	http.HandleFunc("/sign-in", h.SignIn)
+	http.HandleFunc("/me", h.Me)
 
 }
 
@@ -157,6 +160,52 @@ func (h *Handler) SignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(jsonData)
+}
+
+func (h *Handler) GetUserIDFromToken(r *http.Request) (int, error) {
+	token := r.Header.Get("Authorization")
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return 0, errors.New("Empty Token")
+	}
+
+	const prefix = "Bearer "
+	if !strings.HasPrefix(token, prefix) {
+		return 0, errors.New("invalid authorization header")
+	}
+	token = strings.TrimSpace(strings.TrimPrefix(token, prefix))
+	if token == "" {
+		return 0, errors.New("empty token")
+	}
+
+	userID, err := auth.CheckToken(token, h.jwtSecret)
+	return userID, err
+
+}
+
+func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
+	var response StatusResponse
+	response.Status = "ok"
+
+	if r.Method != "GET" {
+		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		return
+	}
+
+	_, err := h.GetUserIDFromToken(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	jsonData, err := json.Marshal(response)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	w.Write(jsonData)
