@@ -10,11 +10,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type CodeAnswer struct {
+type StatusResponse struct {
 	Status string `json:"status"`
 }
 
 type SignUpUser struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type SignInUser struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
@@ -32,11 +37,12 @@ func NewHandler(db *pgx.Conn) *Handler {
 func (h *Handler) InitRoutes() {
 	http.HandleFunc("/health", h.HealthCheck)
 	http.HandleFunc("/sign-up", h.SignUp)
+	http.HandleFunc("/sign-in", h.SignIn)
 
 }
 
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
-	var code CodeAnswer
+	var code StatusResponse
 	code.Status = "ok"
 
 	if r.Method != "GET" {
@@ -58,7 +64,7 @@ func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 	var user SignUpUser
-	var responseStatus CodeAnswer
+	var responseStatus StatusResponse
 	responseStatus.Status = "user created"
 
 	if r.Method != "POST" {
@@ -103,4 +109,47 @@ func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	w.Write(jsonData)
 
+}
+
+func (h *Handler) SignIn(w http.ResponseWriter, r *http.Request) {
+	var user SignInUser
+	var responseStatus StatusResponse
+	responseStatus.Status = "login successful"
+
+	if r.Method != "POST" {
+		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		return
+	}
+
+	err := json.NewDecoder(r.Body).Decode(&user)
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+
+	if user.Email == "" || user.Password == "" {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+
+	dbUser, err := repository.GetUserByEmail(h.db, user.Email)
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	err = auth.CheckPassword(user.Password, dbUser.PasswordHash)
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+
+	jsonData, err := json.Marshal(responseStatus)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(jsonData)
 }
