@@ -29,3 +29,12 @@ func GetUserByEmail(db *pgx.Conn, email string) (model.User, error) {
 	}
 	return user, nil
 }
+
+func CreateTask(db *pgx.Conn, userID int, title string) (taskID int, err error) {
+	query := `INSERT INTO tasks (user_id, title) VALUES ($1, $2) RETURNING id`
+	err = db.QueryRow(context.Background(), query, userID, title).Scan(&taskID)
+	if err != nil {
+		return 0, err
+	}
+	return taskID, nil
+}

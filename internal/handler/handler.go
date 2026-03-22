@@ -38,11 +38,17 @@ func NewHandler(db *pgx.Conn, jwtSecret string) *Handler {
 	}
 }
 
+type CreateTaskResponse struct {
+	Status string `json:"status"`
+	ID     int    `json:"id"`
+}
+
 func (h *Handler) InitRoutes() {
 	http.HandleFunc("/health", h.HealthCheck)
 	http.HandleFunc("/sign-up", h.SignUp)
 	http.HandleFunc("/sign-in", h.SignIn)
 	http.HandleFunc("/me", h.Me)
+	http.HandleFunc("/tasks", h.Tasks)
 
 }
 
@@ -188,7 +194,7 @@ func (h *Handler) GetUserIDFromToken(r *http.Request) (int, error) {
 
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	var response StatusResponse
-	response.Status = "ok"
+	response.Status = "OK"
 
 	if r.Method != "GET" {
 		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
@@ -208,5 +214,51 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
+	w.Write(jsonData)
+}
+
+func (h *Handler) Tasks(w http.ResponseWriter, r *http.Request) {
+	type req struct {
+		Title string `json:"title"`
+	}
+
+	var responseTask CreateTaskResponse
+	responseTask.Status = "OK"
+	var input req
+
+	if r.Method != "POST" {
+		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		return
+	}
+
+	userID, err := h.GetUserIDFromToken(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	err = json.NewDecoder(r.Body).Decode(&input)
+	if err != nil {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
+	}
+	title := strings.TrimSpace(input.Title)
+
+	if title == "" {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
+	}
+	responseTask.ID, err = repository.CreateTask(h.db, userID, title)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	jsonData, err := json.Marshal(responseTask)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
 	w.Write(jsonData)
 }
