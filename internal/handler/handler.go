@@ -44,11 +44,13 @@ type CreateTaskResponse struct {
 }
 
 func (h *Handler) InitRoutes() {
-	http.HandleFunc("/health", h.HealthCheck)
-	http.HandleFunc("/sign-up", h.SignUp)
-	http.HandleFunc("/sign-in", h.SignIn)
-	http.HandleFunc("/me", h.Me)
-	http.HandleFunc("/tasks", h.Tasks)
+	http.HandleFunc("GET /health", h.HealthCheck)
+	http.HandleFunc("POST /sign-up", h.SignUp)
+	http.HandleFunc("POST /sign-in", h.SignIn)
+	http.HandleFunc("GET /me", h.Me)
+	http.HandleFunc("GET /tasks", h.ListTasks)
+	http.HandleFunc("POST /tasks", h.CreateTask)
+	//http.HandleFunc("GET /tasks/{id}", h.GetTaskByID)
 
 }
 
@@ -217,7 +219,30 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	w.Write(jsonData)
 }
 
-func (h *Handler) Tasks(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
+
+	userID, err := h.GetUserIDFromToken(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	tasks, err := repository.GetTaskByUserID(h.db, userID)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	jsonData, err := json.Marshal(tasks)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(jsonData)
+}
+
+func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	type req struct {
 		Title string `json:"title"`
 	}
@@ -225,11 +250,6 @@ func (h *Handler) Tasks(w http.ResponseWriter, r *http.Request) {
 	var responseTask CreateTaskResponse
 	responseTask.Status = "OK"
 	var input req
-
-	if r.Method != "POST" {
-		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
-		return
-	}
 
 	userID, err := h.GetUserIDFromToken(r)
 	if err != nil {

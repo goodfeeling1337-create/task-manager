@@ -38,3 +38,43 @@ func CreateTask(db *pgx.Conn, userID int, title string) (taskID int, err error) 
 	}
 	return taskID, nil
 }
+
+func GetTaskByUserID(db *pgx.Conn, userID int) ([]model.Task, error) {
+	var tasks []model.Task
+	query := `SELECT id, title, status FROM tasks WHERE user_id = $1 ORDER BY id DESC`
+	rows, err := db.Query(context.Background(), query, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var t model.Task
+		err := rows.Scan(&t.ID, &t.Title, &t.Status)
+		if err != nil {
+			return nil, err
+		}
+		t.UserID = userID
+		tasks = append(tasks, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return tasks, nil
+}
+
+// GetTaskByID returns one task if it belongs to userID; otherwise pgx.ErrNoRows.
+func GetTaskByID(db *pgx.Conn, taskID, userID int) (model.Task, error) {
+	var t model.Task
+	query := `
+		SELECT id, user_id, title, COALESCE(description, ''), status, created_at, updated_at
+		FROM tasks
+		WHERE id = $1 AND user_id = $2`
+	err := db.QueryRow(context.Background(), query, taskID, userID).Scan(
+		&t.ID, &t.UserID, &t.Title, &t.Description, &t.Status, &t.CreatedAt, &t.UpdatedAt,
+	)
+	if err != nil {
+		return t, err
+	}
+	return t, nil
+}
