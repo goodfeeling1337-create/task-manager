@@ -63,7 +63,6 @@ func GetTaskByUserID(db *pgx.Conn, userID int) ([]model.Task, error) {
 	return tasks, nil
 }
 
-// GetTaskByID returns one task if it belongs to userID; otherwise pgx.ErrNoRows.
 func GetTaskByID(db *pgx.Conn, taskID, userID int) (model.Task, error) {
 	var t model.Task
 	query := `

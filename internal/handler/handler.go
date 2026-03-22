@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"task-manager/internal/auth"
 	"task-manager/internal/model"
@@ -50,7 +51,7 @@ func (h *Handler) InitRoutes() {
 	http.HandleFunc("GET /me", h.Me)
 	http.HandleFunc("GET /tasks", h.ListTasks)
 	http.HandleFunc("POST /tasks", h.CreateTask)
-	//http.HandleFunc("GET /tasks/{id}", h.GetTaskByID)
+	http.HandleFunc("GET /tasks/{id}", h.GetTaskByID)
 
 }
 
@@ -280,5 +281,38 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
+	w.Write(jsonData)
+}
+
+func (h *Handler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
+	userID, err := h.GetUserIDFromToken(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	idStr := r.PathValue("id")
+	taskID, err := strconv.Atoi(idStr)
+	if err != nil || taskID <= 0 {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
+	}
+	taskInfo, err := repository.GetTaskByID(h.db, taskID, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Not Found", http.StatusNotFound)
+			return
+		} else {
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+	}
+	jsonData, err := json.Marshal(taskInfo)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	w.Write(jsonData)
 }
