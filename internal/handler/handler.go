@@ -52,7 +52,7 @@ func (h *Handler) InitRoutes() {
 	http.HandleFunc("GET /tasks", h.ListTasks)
 	http.HandleFunc("POST /tasks", h.CreateTask)
 	http.HandleFunc("GET /tasks/{id}", h.GetTaskByID)
-
+	http.HandleFunc("DELETE /tasks/{id}", h.DeleteTask)
 }
 
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
@@ -315,4 +315,32 @@ func (h *Handler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	w.Write(jsonData)
+}
+
+func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
+	userID, err := h.GetUserIDFromToken(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	idStr := r.PathValue("id")
+	taskID, err := strconv.Atoi(idStr)
+	if err != nil || taskID <= 0 {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
+	}
+
+	err = repository.DeleteTask(h.db, taskID, userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTaskNotFound) {
+			http.Error(w, "Not Found", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+
 }

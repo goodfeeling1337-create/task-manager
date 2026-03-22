@@ -2,10 +2,13 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"task-manager/internal/model"
 
 	"github.com/jackc/pgx/v5"
 )
+
+var ErrTaskNotFound = errors.New("no rows deleted")
 
 func CreateUser(db *pgx.Conn, user model.User) error {
 
@@ -76,4 +79,19 @@ func GetTaskByID(db *pgx.Conn, taskID, userID int) (model.Task, error) {
 		return t, err
 	}
 	return t, nil
+}
+
+func DeleteTask(db *pgx.Conn, taskID, userID int) error {
+	query := `
+	DELETE FROM tasks
+	WHERE id = $1 AND user_id = $2`
+
+	ct, err := db.Exec(context.Background(), query, taskID, userID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrTaskNotFound
+	}
+	return nil
 }
