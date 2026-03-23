@@ -44,6 +44,10 @@ type CreateTaskResponse struct {
 	ID     int    `json:"id"`
 }
 
+type ErrorResponse struct {
+	Error string `json:"error"`
+}
+
 func (h *Handler) InitRoutes() {
 	http.HandleFunc("GET /health", h.HealthCheck)
 	http.HandleFunc("POST /sign-up", h.SignUp)
@@ -56,18 +60,34 @@ func (h *Handler) InitRoutes() {
 	http.HandleFunc("PATCH /tasks/{id}", h.UpdateTask)
 }
 
+func (h *Handler) writeError(w http.ResponseWriter, statusCode int, message string) {
+	resp := ErrorResponse{Error: message}
+
+	jsonData, err := json.Marshal(resp)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error":"internal server error"}`))
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	w.Write(jsonData)
+}
+
 func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	var response StatusResponse
 	response.Status = "ok"
 
 	if r.Method != "GET" {
-		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		h.writeError(w, 405, "Method not allowed")
 		return
 	}
 
 	jsonData, err := json.Marshal(response)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
@@ -83,24 +103,24 @@ func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 	response.Status = "user created"
 
 	if r.Method != "POST" {
-		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		h.writeError(w, 405, "Method not allowed")
 		return
 	}
 
 	err := json.NewDecoder(r.Body).Decode(&user)
 	if err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	if user.Email == "" || user.Password == "" {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	hashedPassword, err := auth.HashPassword(user.Password)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
@@ -111,12 +131,12 @@ func (h *Handler) SignUp(w http.ResponseWriter, r *http.Request) {
 
 	err = repository.CreateUser(h.db, newUser)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 	jsonData, err := json.Marshal(response)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
@@ -132,41 +152,41 @@ func (h *Handler) SignIn(w http.ResponseWriter, r *http.Request) {
 	response.Status = "login successful"
 
 	if r.Method != "POST" {
-		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		h.writeError(w, 405, "Method not allowed")
 		return
 	}
 
 	err := json.NewDecoder(r.Body).Decode(&user)
 	if err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	if user.Email == "" || user.Password == "" {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	dbUser, err := repository.GetUserByEmail(h.db, user.Email)
 	if err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 	err = auth.CheckPassword(user.Password, dbUser.PasswordHash)
 	if err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	response.Token, err = auth.GenerateToken(dbUser.ID, h.jwtSecret)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
 	jsonData, err := json.Marshal(response)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
@@ -201,19 +221,19 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	response.Status = "OK"
 
 	if r.Method != "GET" {
-		http.Error(w, "Неверный метод", http.StatusMethodNotAllowed)
+		h.writeError(w, 405, "Method not allowed")
 		return
 	}
 
 	_, err := h.GetUserIDFromToken(r)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		h.writeError(w, 401, "Unauthorized")
 		return
 	}
 
 	jsonData, err := json.Marshal(response)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -225,18 +245,18 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 
 	userID, err := h.GetUserIDFromToken(r)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		h.writeError(w, 401, "Unauthorized")
 		return
 	}
 
 	tasks, err := repository.GetTaskByUserID(h.db, userID)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 	jsonData, err := json.Marshal(tasks)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -255,29 +275,29 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 
 	userID, err := h.GetUserIDFromToken(r)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		h.writeError(w, 401, "Unauthorized")
 		return
 	}
 
 	err = json.NewDecoder(r.Body).Decode(&input)
 	if err != nil {
-		http.Error(w, "Bad request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 	title := strings.TrimSpace(input.Title)
 
 	if title == "" {
-		http.Error(w, "Bad request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 	responseTask.ID, err = repository.CreateTask(h.db, userID, title)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 	jsonData, err := json.Marshal(responseTask)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -288,28 +308,28 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
 	userID, err := h.GetUserIDFromToken(r)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		h.writeError(w, 401, "Unauthorized")
 		return
 	}
 	idStr := r.PathValue("id")
 	taskID, err := strconv.Atoi(idStr)
 	if err != nil || taskID <= 0 {
-		http.Error(w, "Bad request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 	taskInfo, err := repository.GetTaskByID(h.db, taskID, userID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			http.Error(w, "Not Found", http.StatusNotFound)
+			h.writeError(w, 404, "Not Found")
 			return
 		} else {
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			h.writeError(w, 500, "Internal Server Error")
 			return
 		}
 	}
 	jsonData, err := json.Marshal(taskInfo)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
@@ -321,24 +341,24 @@ func (h *Handler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	userID, err := h.GetUserIDFromToken(r)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		h.writeError(w, 401, "Unauthorized")
 		return
 	}
 
 	idStr := r.PathValue("id")
 	taskID, err := strconv.Atoi(idStr)
 	if err != nil || taskID <= 0 {
-		http.Error(w, "Bad request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	err = repository.DeleteTask(h.db, taskID, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrTaskNotFound) {
-			http.Error(w, "Not Found", http.StatusNotFound)
+			h.writeError(w, 404, "Not Found")
 			return
 		}
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
@@ -350,20 +370,20 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	var patch repository.TaskPatch
 	userID, err := h.GetUserIDFromToken(r)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		h.writeError(w, 401, "Unauthorized")
 		return
 	}
 
 	idStr := r.PathValue("id")
 	taskID, err := strconv.Atoi(idStr)
 	if err != nil || taskID <= 0 {
-		http.Error(w, "Bad request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
 	err = json.NewDecoder(r.Body).Decode(&patch)
 	if err != nil {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		h.writeError(w, 400, "Bad Request")
 		return
 	}
 
@@ -371,19 +391,19 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrNothingToUpdate):
-			http.Error(w, "Bad request", http.StatusBadRequest)
+			h.writeError(w, 400, "Bad Request")
 			return
 		case errors.Is(err, repository.ErrTaskNotFound):
-			http.Error(w, "Not Found", http.StatusNotFound)
+			h.writeError(w, 404, "Not Found")
 			return
 		}
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
 	jsonData, err := json.Marshal(taskInfo)
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		h.writeError(w, 500, "Internal Server Error")
 		return
 	}
 
