@@ -3,12 +3,22 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"task-manager/internal/model"
 
 	"github.com/jackc/pgx/v5"
 )
 
 var ErrTaskNotFound = errors.New("no rows deleted")
+
+var ErrNothingToUpdate = errors.New("nothing to update")
+
+type TaskPatch struct {
+	Title       *string
+	Description *string
+	Status      *string
+}
 
 func CreateUser(db *pgx.Conn, user model.User) error {
 
@@ -94,4 +104,55 @@ func DeleteTask(db *pgx.Conn, taskID, userID int) error {
 		return ErrTaskNotFound
 	}
 	return nil
+}
+
+func UpdateTask(db *pgx.Conn, taskID, userID int, patch TaskPatch) (model.Task, error) {
+	var parts []string
+	var args []interface{}
+	n := 1
+
+	if patch.Title != nil {
+		parts = append(parts, fmt.Sprintf("title = $%d", n))
+		args = append(args, *patch.Title)
+		n++
+	}
+	if patch.Description != nil {
+		parts = append(parts, fmt.Sprintf("description = $%d", n))
+		args = append(args, *patch.Description)
+		n++
+	}
+	if patch.Status != nil {
+		parts = append(parts, fmt.Sprintf("status = $%d", n))
+		args = append(args, *patch.Status)
+		n++
+	}
+	if len(parts) == 0 {
+		return model.Task{}, ErrNothingToUpdate
+	}
+
+	parts = append(parts, "updated_at = CURRENT_TIMESTAMP")
+
+	args = append(args, taskID, userID)
+
+	query := fmt.Sprintf(`
+		UPDATE tasks
+		SET %s
+		WHERE id = $%d AND user_id = $%d
+		RETURNING id, user_id, title, COALESCE(description, ''), status, created_at, updated_at`,
+		strings.Join(parts, ", "),
+		n,
+		n+1,
+	)
+
+	var t model.Task
+	err := db.QueryRow(context.Background(), query, args...).Scan(
+		&t.ID, &t.UserID, &t.Title, &t.Description, &t.Status, &t.CreatedAt, &t.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.Task{}, ErrTaskNotFound
+		}
+		return model.Task{}, err
+	}
+	return t, nil
 }
